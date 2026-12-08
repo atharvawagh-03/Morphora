@@ -229,8 +229,9 @@ async function resolveModelPath() {
     return FALLBACK_MODEL_URL;
 }
 
-export function createBrowserCameraTracker({ videoEl, overlayCanvas, onState, onHands, onStatus }) {
+export function createBrowserCameraTracker({ videoEl, overlayCanvas, onState, onHands, onStatus, onStreamReady }) {
     let landmarker = null;
+    let landmarkerPromise = null;
     let stream = null;
     let rafId = 0;
     let running = false;
@@ -243,23 +244,45 @@ export function createBrowserCameraTracker({ videoEl, overlayCanvas, onState, on
     const mirrorCanvas = document.createElement('canvas');
     const mirrorCtx = mirrorCanvas.getContext('2d');
 
+    async function createLandmarkerWithFallback(vision, modelAssetPath) {
+        try {
+            return await HandLandmarker.createFromOptions(vision, {
+                baseOptions: { modelAssetPath, delegate: 'GPU' },
+                runningMode: 'VIDEO',
+                numHands: 2,
+                minHandDetectionConfidence: 0.6,
+                minHandPresenceConfidence: 0.6,
+                minTrackingConfidence: 0.5,
+            });
+        } catch (gpuErr) {
+            console.warn('MediaPipe GPU delegate unavailable, falling back to CPU:', gpuErr);
+            return await HandLandmarker.createFromOptions(vision, {
+                baseOptions: { modelAssetPath, delegate: 'CPU' },
+                runningMode: 'VIDEO',
+                numHands: 2,
+                minHandDetectionConfidence: 0.6,
+                minHandPresenceConfidence: 0.6,
+                minTrackingConfidence: 0.5,
+            });
+        }
+    }
+
     async function ensureLandmarker() {
         if (landmarker) return landmarker;
-        onStatus?.('Loading MediaPipe hand model…');
-        const vision = await FilesetResolver.forVisionTasks(LOCAL_WASM_PATH);
-        const modelAssetPath = await resolveModelPath();
-        landmarker = await HandLandmarker.createFromOptions(vision, {
-            baseOptions: {
-                modelAssetPath,
-                delegate: 'GPU',
-            },
-            runningMode: 'VIDEO',
-            numHands: 2,
-            minHandDetectionConfidence: 0.6,
-            minHandPresenceConfidence: 0.6,
-            minTrackingConfidence: 0.5,
-        });
-        return landmarker;
+        if (!landmarkerPromise) {
+            landmarkerPromise = (async () => {
+                onStatus?.('Camera live · Loading hand tracker…');
+                const vision = await FilesetResolver.forVisionTasks(LOCAL_WASM_PATH);
+                const modelAssetPath = await resolveModelPath();
+                const instance = await createLandmarkerWithFallback(vision, modelAssetPath);
+                landmarker = instance;
+                return instance;
+            })().catch((err) => {
+                landmarkerPromise = null;
+                throw err;
+            });
+        }
+        return landmarkerPromise;
     }
 
     function drawLandmarks(hands, leftPose, rightPose) {
@@ -300,7 +323,7 @@ export function createBrowserCameraTracker({ videoEl, overlayCanvas, onState, on
 
     function loop() {
         if (!running) return;
-        if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+        if (landmarker && videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
             const vw = videoEl.videoWidth;
             const vh = videoEl.videoHeight;
             if (mirrorCanvas.width !== vw || mirrorCanvas.height !== vh) {
@@ -358,8 +381,11 @@ export function createBrowserCameraTracker({ videoEl, overlayCanvas, onState, on
         },
         async start() {
             if (running) return { ok: true, mode: 'browser' };
+            if (!window.isSecureContext) {
+                return { ok: false, reason: 'InsecureContext' };
+            }
             if (!navigator.mediaDevices?.getUserMedia) {
-                return { ok: false, reason: 'unsupported' };
+                return { ok: false, reason: 'Unsupported' };
             }
             try {
                 stream = await navigator.mediaDevices.getUserMedia({
@@ -368,17 +394,32 @@ export function createBrowserCameraTracker({ videoEl, overlayCanvas, onState, on
                 });
                 videoEl.srcObject = stream;
                 await videoEl.play();
-                await ensureLandmarker();
+
                 running = true;
-                onStatus?.('Device camera active · Show your hands to morph models');
+                onStreamReady?.();
                 rafId = window.requestAnimationFrame(loop);
+
+                ensureLandmarker()
+                    .then(() => {
+                        if (running) {
+                            onStatus?.('Device camera active · Show your hands to morph models');
+                        }
+                    })
+                    .catch((err) => {
+                        console.error('HandLandmarker failed to load:', err);
+                        if (running) {
+                            onStatus?.(`Camera live · Hand tracker error (${err?.message || 'load failed'})`);
+                        }
+                    });
+
                 return { ok: true, mode: 'browser' };
             } catch (err) {
+                console.warn('getUserMedia failed:', err?.name, err?.message);
                 if (stream) {
                     stream.getTracks().forEach((t) => t.stop());
                     stream = null;
                 }
-                return { ok: false, reason: err?.name || 'error', error: err };
+                return { ok: false, reason: err?.name || 'Error', error: err };
             }
         },
         stop() {

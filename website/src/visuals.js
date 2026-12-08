@@ -680,7 +680,7 @@ function updateUI(form, stateLabel, cubeOpen) {
     }
 }
 
-function initGestureStudio(stage, statusEl) {
+function initGestureStudio(getStage, statusEl) {
     const connBadge = document.getElementById('stage-conn-badge');
     const connText = document.getElementById('stage-conn-text');
     const camBtn = document.getElementById('stage-camera-btn');
@@ -692,14 +692,19 @@ function initGestureStudio(stage, statusEl) {
 
     let pythonConnected = false;
     let cameraMode = 'idle'; // idle | browser | python
+    let pendingState = 0;
 
     const applyState = (stateNum, source = 'gesture') => {
-        const info = STATE_INFO.get(Number(stateNum));
+        pendingState = Number(stateNum);
+        const info = STATE_INFO.get(pendingState);
         if (!info) return;
-        stage.morphTo(info.form, info.morphing ? MORPH_DURATION_MS : 900);
-        stage.setCubeOpen(info.cubeOpen);
+        const stage = getStage();
+        if (stage) {
+            stage.morphTo(info.form, info.morphing ? MORPH_DURATION_MS : 900);
+            stage.setCubeOpen(info.cubeOpen);
+        }
         updateUI(info.form, info.label, info.cubeOpen);
-        updateGuide(Number(stateNum));
+        updateGuide(pendingState);
         if (statusEl) {
             statusEl.textContent = source === 'browser'
                 ? `Browser gesture state: ${info.label}`
@@ -707,9 +712,20 @@ function initGestureStudio(stage, statusEl) {
         }
     };
 
+    const showBrowserVideo = () => {
+        cameraMode = 'browser';
+        if (pythonImg) pythonImg.hidden = true;
+        if (videoEl) videoEl.hidden = false;
+        if (overlayCanvas) overlayCanvas.hidden = false;
+        if (placeholder) placeholder.hidden = true;
+        if (camBtn) camBtn.textContent = 'Stop Camera';
+        setConnectionBadge(true, 'Device Camera Live');
+    };
+
     const browserTracker = createBrowserCameraTracker({
         videoEl,
         overlayCanvas,
+        onStreamReady: showBrowserVideo,
         onState: (stateNum) => applyState(stateNum, 'browser'),
         onHands: (left, right) => updateHandsHUD(left, right),
         onStatus: (msg) => {
@@ -739,17 +755,11 @@ function initGestureStudio(stage, statusEl) {
 
     async function startCamera() {
         if (cameraMode !== 'idle') return;
-        if (camStatus) camStatus.textContent = 'Requesting device camera…';
+        if (camStatus) camStatus.textContent = 'Opening device camera…';
 
         const result = await browserTracker.start();
         if (result.ok) {
-            cameraMode = 'browser';
-            if (pythonImg) pythonImg.hidden = true;
-            if (videoEl) videoEl.hidden = false;
-            if (overlayCanvas) overlayCanvas.hidden = false;
-            if (placeholder) placeholder.hidden = true;
-            if (camBtn) camBtn.textContent = 'Stop Camera';
-            setConnectionBadge(true, 'Device Camera Live');
+            showBrowserVideo();
             return;
         }
 
@@ -769,9 +779,13 @@ function initGestureStudio(stage, statusEl) {
         }
 
         if (camStatus) {
-            camStatus.textContent = result.reason === 'NotAllowedError'
-                ? 'Camera permission denied — allow camera access in browser'
-                : 'Camera unavailable or in use by another app';
+            const messages = {
+                InsecureContext: 'Open via http://localhost:8080 or HTTPS to allow camera access',
+                NotAllowedError: 'Camera permission denied — allow camera access in browser settings',
+                NotFoundError: 'No camera device found on this machine',
+                NotReadableError: 'Camera is in use by another app — close it and retry',
+            };
+            camStatus.textContent = messages[result.reason] || `Camera unavailable (${result.reason})`;
         }
     }
 
@@ -831,9 +845,15 @@ function initGestureStudio(stage, statusEl) {
     }
 
     return {
+        applyPendingState: () => {
+            if (pendingState !== 0) {
+                applyState(pendingState, cameraMode === 'browser' ? 'browser' : 'gesture');
+            }
+        },
         syncManualForm: (form, cubeOpen) => {
             const stateMap = { butterfly: 0, dragon: 2, lily: cubeOpen ? 5 : 4 };
             const stateNum = stateMap[form] ?? 0;
+            pendingState = stateNum;
             browserTracker.syncExternalState(stateNum);
             updateGuide(stateNum);
         },
@@ -842,8 +862,16 @@ function initGestureStudio(stage, statusEl) {
 
 async function init() {
     const cards = [...document.querySelectorAll('.form-card')];
-    const clouds = {};
+    const statusEl = document.getElementById('forms-status');
+    let stage = null;
 
+    // Attach camera & button handlers immediately so clicking Live 3D Gesture Stage
+    // opens the device camera without waiting for 3D texture sampling.
+    updateUI('butterfly', 'BUTTERFLY', false);
+    updateGuide(0);
+    const studio = initGestureStudio(() => stage, statusEl);
+
+    const clouds = {};
     await Promise.all(cards.map(async (card) => {
         const shape = card.dataset.form;
         const shapeIndex = SHAPES.indexOf(shape);
@@ -858,16 +886,15 @@ async function init() {
     }));
 
     const stageCanvas = document.getElementById('live-stage-canvas');
-    const stage = createStageScene(stageCanvas, clouds);
-    const statusEl = document.getElementById('forms-status');
+    stage = createStageScene(stageCanvas, clouds);
+    studio.applyPendingState();
 
-    let studio = null;
     const selectForm = (form, cubeOpen = false) => {
         stage.morphTo(form, 1100);
         stage.setCubeOpen(cubeOpen);
         const label = cubeOpen ? 'CUBE OPEN' : form.toUpperCase();
         updateUI(form, label, cubeOpen);
-        studio?.syncManualForm(form, cubeOpen);
+        studio.syncManualForm(form, cubeOpen);
         if (statusEl) {
             statusEl.textContent = `Previewing ${label}`;
         }
@@ -921,10 +948,6 @@ async function init() {
             fsBtn.textContent = document.fullscreenElement ? 'Exit Fullscreen' : 'Fullscreen';
         });
     }
-
-    updateUI('butterfly', 'BUTTERFLY', false);
-    updateGuide(0);
-    studio = initGestureStudio(stage, statusEl);
 }
 
 init().catch((error) => {
