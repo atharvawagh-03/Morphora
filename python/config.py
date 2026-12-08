@@ -25,10 +25,10 @@ MIN_TRACKING_CONFIDENCE = 0.5
 MAX_NUM_HANDS = 2
 
 # ── Gesture thresholds (normalized by wrist→middle-MCP length) ───────────────
-FIST_DISTANCE_THRESHOLD = 0.35
-OPEN_PALM_DISTANCE_THRESHOLD = 0.55
-PINCH_CLOSE_THRESHOLD = 0.045
-PINCH_OPEN_THRESHOLD = 0.065
+FIST_DISTANCE_THRESHOLD = 0.45
+OPEN_PALM_DISTANCE_THRESHOLD = 0.45
+PINCH_CLOSE_THRESHOLD = 0.12
+PINCH_OPEN_THRESHOLD = 0.18
 
 # ── Debouncing ───────────────────────────────────────────────────────────────
 STABILITY_FRAMES = 4

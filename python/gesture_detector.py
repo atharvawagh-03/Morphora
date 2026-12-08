@@ -139,9 +139,9 @@ class GestureDetector:
         now = time.monotonic()
 
         if now - self._last_event_time >= EVENT_COOLDOWN_SEC:
-            if self._left_prev == "fist" and left == "open":
+            if self._left_prev in ("fist", "neutral", "none") and left == "open":
                 events.append("left_fist_open")
-            if self._right_prev == "pinch" and right not in ("pinch", "none"):
+            if self._right_prev != "pinch" and right == "pinch":
                 events.append("right_pinch")
             if (
                 left == "open"

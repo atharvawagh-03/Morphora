@@ -3,11 +3,11 @@
 [![CI & Tests](https://github.com/atharvawagh-03/Morphora/actions/workflows/ci.yml/badge.svg)](https://github.com/atharvawagh-03/Morphora/actions/workflows/ci.yml)
 [![Deploy Showcase](https://github.com/atharvawagh-03/Morphora/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/atharvawagh-03/Morphora/actions/workflows/deploy-pages.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.13-blue.svg)](https://python.org)
-[![TouchDesigner](https://img.shields.io/badge/TouchDesigner-099%20%7C%202023-black.svg)](https://derivative.ca)
+[![Three.js](https://img.shields.io/badge/Three.js-WebGL-black.svg)](https://threejs.org/)
 
-Gesture-controlled real-time 3D point cloud morphing — webcam hand gestures morph floating particles between a blue butterfly, red dragon, and dark pink lilies inside a glowing wireframe cube.
+Gesture-controlled Three.js particle art — webcam hand gestures select a blue butterfly, red dragon, or dark pink lily represented by glowing point clouds sampled from the reference artwork.
 
-**Stack:** Python · MediaPipe · OpenCV · OSC · TouchDesigner · GLSL
+**Stack:** Python · MediaPipe · OpenCV · Three.js · WebGL · OSC
 
 ---
 
@@ -15,11 +15,12 @@ Gesture-controlled real-time 3D point cloud morphing — webcam hand gestures mo
 
 Morphora includes a responsive web showcase featuring particle visuals, state diagrams, gesture references, and installation blueprints.
 
-- **Local Preview:**
+- **Local Preview** (Node.js/npm are required to build the Three.js renderer):
   ```bash
   python tools/serve_website.py
   # Open http://localhost:8080
   ```
+- The preview server installs website dependencies on first run and builds the particle renderer.
 - **Deployment:** Pre-configured for automatic **GitHub Pages**, **Vercel**, and **Netlify** deployments. See [Deployment Guide](docs/DEPLOYMENT.md).
 
 ---
@@ -27,37 +28,45 @@ Morphora includes a responsive web showcase featuring particle visuals, state di
 ## Architecture
 
 ```
-Python (gesture truth)  ──OSC UDP :7000──▶  TouchDesigner (visual truth)
+Python (gesture truth) ──SSE :8765──▶ Browser (Three.js visual truth)
+                   └──OSC UDP :7000──▶ Optional TouchDesigner setup
 ```
 
-- **Python** captures webcam, detects fist / open palm / pinch, runs a timed state machine, sends OSC.
-- **TouchDesigner** receives OSC, drives morph timers, renders 10k-point particle clouds with GLSL shaders.
+- **Python** captures webcam, detects fist / open palm / pinch, runs a timed state machine, and sends state updates to the local browser.
+- **Three.js** renders the three 10,000-point forms, sampled from the included reference artwork, with animated glow shaders.
+- OSC output remains available on port **7000** for the existing TouchDesigner network.
 
 ---
 
 ## Quick start
 
-### 1. Python
+### 1. Start the Three.js showcase
 
 ```bash
+python tools/serve_website.py
+```
+
+The preview server opens `http://localhost:8080` and installs/builds the website renderer if needed.
+
+### 2. Start the gesture tracker
+
+```powershell
 cd python
-python -m venv venv
-venv\Scripts\activate        # Windows
 pip install -r requirements.txt
 python main.py
 ```
 
-### 2. TouchDesigner
+The tracker publishes live state changes to the browser on `127.0.0.1:8765`. Click any model card to preview it without a webcam.
 
-1. Open `touchdesigner/main.toe` (build following `touchdesigner/SETUP.md`)
-2. Set OSC In CHOP Network Port = **7000**
-3. Run Python + TD together
+### One-click Windows launcher
 
-### 3. One-Click Gallery / Kiosk Launcher (Windows)
-```bash
-tools\launch_morphora.bat
+With Python, Node.js, and the Python project dependencies installed, run:
+
+```bat
+tools\launch_threejs_morphora.bat
 ```
-Automatically initiates the TouchDesigner project and Python gesture engine concurrently.
+
+This starts the website and webcam gesture tracker in separate windows.
 
 ---
 
@@ -73,26 +82,24 @@ Press `q` to quit, `r` to force reset.
 
 ---
 
-## Test without TouchDesigner
+## Legacy TouchDesigner integration
 
+The existing TouchDesigner project and OSC sender remain available:
 ```bash
-# Terminal 1 — gesture sender
-python main.py
-
-# Terminal 2 — OSC monitor
+# In python/ — OSC monitor
 python test_osc_monitor.py
 
-# State machine unit checks
+# State machine checks
 python test_state_machine.py
 
-# OSC demo sequence (no webcam — for TouchDesigner testing)
+# OSC demo sequence (for TouchDesigner testing)
 python simulate_gestures.py
 python simulate_gestures.py --step   # pause between gestures
 ```
 
-### 3D Models
+### TouchDesigner point-cloud placeholders
 
-Ten-thousand-point OBJ placeholders live in `touchdesigner/models/`. Use them while building the TD network, then swap in real `.glb` files later.
+Ten-thousand-point OBJ placeholders for the legacy TouchDesigner network live in `touchdesigner/models/`. The Three.js showcase instead samples the corresponding artwork in `website/assets/images/`.
 
 Regenerate:
 ```bash
@@ -115,6 +122,7 @@ Morphora/
 │   ├── gesture_detector.py   # Geometric classifier
 │   ├── state_machine.py      # Timed finite state machine
 │   ├── osc_sender.py         # OSC dispatcher
+│   ├── visual_bridge.py      # Local SSE state bridge to website
 │   ├── simulate_gestures.py  # Mock gesture simulator
 │   └── test_*.py             # Unit tests & monitors
 ├── touchdesigner/            # TD project, models, shaders, scripts
@@ -123,10 +131,12 @@ Morphora/
 │   ├── models/               # 10,000-point OBJ models
 │   ├── shaders/              # GLSL morphing shaders
 │   └── scripts/              # Setup & OSC handler scripts
-├── website/                  # Showcase landing page (HTML/CSS/JS/WebGL)
+├── website/                  # Three.js point-cloud showcase
 │   ├── index.html            # Main showcase structure
 │   ├── style.css             # Glassmorphic dark styling
 │   ├── script.js             # Interactive particle canvas & UI
+│   ├── src/visuals.js        # Three.js point-cloud renderer
+│   ├── package.json          # Three.js + build dependencies
 │   └── assets/images/        # High-resolution visual captures & favicon
 ├── tools/                    # Generators & utilities
 │   ├── launch_morphora.bat   # Unattended gallery auto-launcher

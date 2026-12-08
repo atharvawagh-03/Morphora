@@ -12,6 +12,7 @@ from gesture_detector import GestureDetector
 from hand_tracker import HandTracker
 from osc_sender import OSCSender
 from state_machine import StateMachine
+from visual_bridge import VisualBridge
 
 
 def _draw_overlay(frame, state_label: str, left: str, right: str, fps: float) -> None:
@@ -37,6 +38,7 @@ def main() -> int:
     detector = GestureDetector()
     state_machine = StateMachine()
     osc = OSCSender()
+    visual_bridge = VisualBridge()
 
     prev_time = time.monotonic()
     fps = 0.0
@@ -44,7 +46,12 @@ def main() -> int:
     print("Morphora gesture sender running. OSC -> 127.0.0.1:7000")
     print("Press q in debug window to quit.")
 
+    bridge_started = False
     try:
+        visual_bridge.start()
+        bridge_started = True
+        visual_bridge.publish_state(state_machine.state)
+
         while True:
             ok, frame, hands = tracker.read()
             if not ok or frame is None:
@@ -66,7 +73,9 @@ def main() -> int:
 
             if state_changed:
                 osc.send_state(state_machine.state)
+                visual_bridge.publish_state(state_machine.state)
 
+            visual_bridge.publish_hands(left, right)
             osc.send_hands(left, right)
             osc.send_alive()
 
@@ -86,12 +95,15 @@ def main() -> int:
                 if key == ord("r"):
                     state_machine.force_reset()
                     osc.send_state(state_machine.state)
+                    visual_bridge.publish_state(state_machine.state)
                     osc.send_event("two_hand_open")
                     print("Manual reset → BUTTERFLY")
 
     except KeyboardInterrupt:
         pass
     finally:
+        if bridge_started:
+            visual_bridge.close()
         tracker.release()
         if SHOW_DEBUG_WINDOW:
             cv2.destroyAllWindows()

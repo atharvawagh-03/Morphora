@@ -1,0 +1,14 @@
+{
+  "name": "morphora-website",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "esbuild src/visuals.js --bundle --minify --format=esm --target=es2020 --outfile=assets/js/morphora-visuals.bundle.js"
+  },
+  "dependencies": {
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

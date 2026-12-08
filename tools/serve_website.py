@@ -10,9 +10,18 @@ Usage:
 import argparse
 import http.server
 import os
+import subprocess
 import socketserver
+import sys
 import webbrowser
 from pathlib import Path
+
+
+def _npm_command(*args: str) -> list[str]:
+    if sys.platform == "win32":
+        return ["cmd.exe", "/d", "/c", "npm.cmd " + " ".join(args)]
+    return ["npm", *args]
+
 
 def main():
     parser = argparse.ArgumentParser(description="Serve Morphora showcase website locally.")
@@ -23,6 +32,11 @@ def main():
     website_dir = Path(__file__).resolve().parent.parent / "website"
     if not website_dir.exists():
         raise FileNotFoundError(f"Website directory not found at {website_dir}")
+
+    if not (website_dir / "node_modules").is_dir():
+        print("Installing the website's Three.js dependencies...")
+        subprocess.run(_npm_command("ci"), cwd=website_dir, check=True)
+    subprocess.run(_npm_command("run", "build"), cwd=website_dir, check=True)
 
     os.chdir(website_dir)
 

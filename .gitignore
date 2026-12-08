@@ -22,3 +22,7 @@ Thumbs.db
 # Env
 .env
 *.log
+
+# Website build dependencies and generated bundle
+website/node_modules/
+website/assets/js/morphora-visuals.bundle.js

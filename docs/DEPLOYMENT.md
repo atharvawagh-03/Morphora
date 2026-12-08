@@ -35,27 +35,31 @@ This repository contains [`netlify.toml`](../netlify.toml) with security headers
 3. Click **Deploy Site**.
 
 ### Option D: Local Preview Server
-To preview the website locally with no external dependencies:
+Install Node.js and npm, then run the preview server. It installs the locked Three.js dependencies on first launch and builds the local renderer bundle:
 ```bash
 python tools/serve_website.py
 # Or on custom port:
 python tools/serve_website.py --port 8080
 ```
 
+Start the Python gesture tracker in a second terminal (`cd python`, then `python main.py`). It publishes state changes to the local website over Server-Sent Events on port `8765`.
+
+On Windows, [`tools/launch_threejs_morphora.bat`](../tools/launch_threejs_morphora.bat) starts both local processes together.
+
 ---
 
 ## 2. Interactive Physical Installation Deployment (Gallery / Museum)
 
-Morphora is architected as a two-node system:
+The current visual installation uses a browser as its renderer:
 
 ```
 [Webcam / Sensor Rig]
          │
          ▼
-[Python Gesture Tracker] ─── UDP OSC (:7000) ───▶ [TouchDesigner Visual Node]
-                                                            │
-                                                            ▼
-                                                [Projector / 4K LED Screen]
+[Python Gesture Tracker] ─── SSE (:8765) ───▶ [Browser + Three.js]
+                                                       │
+                                                       ▼
+                                           [Projector / 4K LED Screen]
 ```
 
 ### Hardware Specifications
@@ -75,12 +79,9 @@ Morphora is architected as a two-node system:
    - Position participant standing 1.5m to 2.5m away from the camera.
    - Ensure the field of view covers natural arm reach.
 
-2. **TouchDesigner Configuration**:
-   - Launch `touchdesigner/main.toe`.
-   - In TouchDesigner Window Placement:
-     - Set Window Operator to `/project1/window1` (or perform fullscreen).
-     - Target Monitor: Display 2 (Projector/LED).
-     - Open in **Perform Mode** (`F1`).
+2. **Three.js Display**:
+   - Run `python tools/serve_website.py` and open the local website on the display/projector.
+   - Use browser fullscreen (`F11`) for a clean kiosk display.
 
 3. **Python Gesture Engine**:
    - Activate environment and launch tracker:
@@ -91,8 +92,10 @@ Morphora is architected as a two-node system:
      ```
    - Press `h` to toggle the debug HUD if you want a clean view for the operator.
 
-4. **One-Click Startup Script**:
-   - Use [`tools/launch_morphora.bat`](../tools/launch_morphora.bat) to start both TouchDesigner and Python simultaneously.
+4. **Legacy TouchDesigner option**:
+   - The OSC sender still streams on UDP port `7000` for the original TouchDesigner project.
+   - Follow [`touchdesigner/SETUP.md`](../touchdesigner/SETUP.md) if you want to run that renderer instead.
+   - The existing [`tools/launch_morphora.bat`](../tools/launch_morphora.bat) remains for the legacy setup.
    - To configure automated startup on machine boot (Windows):
      - Press `Win + R`, type `shell:startup`, press Enter.
      - Create a shortcut to `tools/launch_morphora.bat` in that folder.
@@ -101,7 +104,7 @@ Morphora is architected as a two-node system:
 
 ## 3. Remote / Distributed Network Deployment
 
-If running the Python tracker on an edge device (e.g. Raspberry Pi 5, Intel NUC, or mini PC) separate from the TouchDesigner visual rendering workstation:
+If running the Python tracker on an edge device separate from the Three.js rendering browser, the browser bridge must be reachable on that same machine. The current SSE bridge binds to loopback (`127.0.0.1`) and is intended for a single-machine installation. OSC port `7000` remains available for the separate legacy TouchDesigner setup.
 
 1. Connect both machines to the same high-speed gigabit switch or local Wi-Fi.
 2. Edit [`python/config.py`](../python/config.py):

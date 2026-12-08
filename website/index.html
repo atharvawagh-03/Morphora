@@ -3,12 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Morphora — Gesture-Controlled 3D Particle Morphing</title>
-    <meta name="description" content="Morphora: Real-time gesture-controlled 3D point cloud morphing. Hand gestures morph 10,000 floating particles between a butterfly, dragon, and lily inside a glowing wireframe cube. Built with Python, MediaPipe, OpenCV, OSC, and TouchDesigner.">
-    <meta name="keywords" content="Morphora, gesture control, particle morphing, 3D point cloud, MediaPipe, TouchDesigner, GLSL, interactive art, new media art">
+    <title>Morphora — Gesture-Controlled Three.js Particle Art</title>
+    <meta name="description" content="Morphora: Gesture-controlled Three.js particle art. Hand gestures select glowing butterfly, dragon, and lily point-cloud forms.">
+    <meta name="keywords" content="Morphora, gesture control, particle art, 3D point cloud, MediaPipe, Three.js, interactive art, new media art">
     <meta name="author" content="Morphora Team">
-    <meta property="og:title" content="Morphora — Gesture-Controlled 3D Particle Morphing">
-    <meta property="og:description" content="Hand gestures morph 10,000 floating particles between mythical forms inside a glowing wireframe cube.">
+    <meta property="og:title" content="Morphora — Gesture-Controlled Three.js Particle Art">
+    <meta property="og:description" content="Hand gestures select 10,000 animated particles across butterfly, dragon, and lily forms rendered in Three.js.">
     <meta property="og:type" content="website">
     <meta property="og:image" content="assets/images/hero.jpg">
     <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg">
@@ -58,16 +58,18 @@
                 <span class="title-line gradient-text">3D Particle Morphing</span>
             </h1>
             <p class="hero-subtitle">
-                Webcam hand gestures morph <strong>10,000 floating particles</strong> between a 
-                <span class="text-cyan">blue butterfly</span>, 
-                <span class="text-red">red dragon</span>, and 
-                <span class="text-pink">dark pink lilies</span> 
-                inside a glowing wireframe cube.
+                Webcam hand gestures select a <strong>10,000-particle form</strong>: a
+                <span class="text-cyan">blue butterfly</span>,
+                <span class="text-red">red dragon</span>, or
+                <span class="text-pink">dark pink lily</span>.
             </p>
             <div class="hero-actions">
-                <a href="#setup" class="btn btn-primary">
+                <a href="#forms" class="btn btn-primary">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                    Get Started
+                    Live 3D Gesture Stage
+                </a>
+                <a href="#setup" class="btn btn-secondary">
+                    Setup Guide
                 </a>
                 <a href="https://github.com/atharvawagh-03/Morphora" class="btn btn-secondary" target="_blank" rel="noopener">
                     View Source
@@ -114,7 +116,7 @@
                 <h2 class="section-title">Where Gesture Meets <span class="gradient-text">Digital Form</span></h2>
                 <p class="section-desc">
                     Morphora is a real-time interactive art installation that bridges the physical and digital worlds. 
-                    Using computer vision and custom GLSL shaders, it transforms hand gestures into breathtaking 3D particle transformations.
+                    MediaPipe reads hand gestures while Three.js renders the three luminous, reference-matched particle forms in WebGL.
                 </p>
             </div>
             <div class="about-grid">
@@ -136,15 +138,15 @@
                     <div class="about-icon">
                         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     </div>
-                    <h3>Real-Time Morphing</h3>
-                    <p>GLSL vertex shader interpolates 10K points with turbulence, swirl, and radial explosion for organic transitions.</p>
+                    <h3>Particle Models</h3>
+                    <p>Each artwork is sampled into 10,000 animated Three.js particles with color, depth, and a soft additive glow.</p>
                 </div>
                 <div class="about-card">
                     <div class="about-icon">
                         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
                     </div>
-                    <h3>Wireframe Cube</h3>
-                    <p>Glowing wireframe cube with gesture-triggered open animation — the final reveal after morphing through all three forms.</p>
+                    <h3>Gesture Selection</h3>
+                    <p>Live state updates from Python highlight the current form. You can also click or focus a model card to preview it.</p>
                 </div>
             </div>
         </div>
@@ -155,17 +157,48 @@
         <div class="container">
             <div class="section-header">
                 <span class="section-tag">Particle Forms</span>
-                <h2 class="section-title">Three Morphing <span class="gradient-text">Shapes</span></h2>
+                <h2 class="section-title">Three Particle <span class="gradient-text">Models</span></h2>
                 <p class="section-desc">
                     Each form is a 10,000-point cloud with distinct color identities and organic distribution. 
-                    GLSL shaders morph particles between shapes with turbulence and swirl effects.
+                    Each form is rendered as an animated Three.js point cloud, sampled from the original artwork for a close visual match.
                 </p>
+            </div>
+            <p class="forms-status" id="forms-status" role="status" aria-live="polite">
+                Connecting to gesture tracker · Click a model or use webcam gestures
+            </p>
+            <div class="live-stage" id="live-stage">
+                <div class="live-stage-hud">
+                    <div class="stage-hud-left">
+                        <span class="stage-conn-badge" id="stage-conn-badge">
+                            <span class="stage-conn-dot"></span>
+                            <span id="stage-conn-text">Preview Mode</span>
+                        </span>
+                        <span class="stage-state-pill" id="stage-state-pill">STATE: BUTTERFLY</span>
+                    </div>
+                    <div class="stage-hud-right">
+                        <span class="hand-pill" id="hand-left-pill">L: none</span>
+                        <span class="hand-pill" id="hand-right-pill">R: none</span>
+                        <button type="button" class="stage-btn stage-btn-ghost" id="stage-fullscreen-btn" title="Toggle Fullscreen Exhibition Mode">
+                            Fullscreen
+                        </button>
+                    </div>
+                </div>
+                <canvas id="live-stage-canvas" class="live-stage-canvas" aria-label="Interactive Three.js gesture-controlled particle stage" role="img"></canvas>
+                <div class="live-stage-controls">
+                    <div class="stage-control-group" role="group" aria-label="Preview model forms">
+                        <button type="button" class="stage-btn is-active" data-stage-form="butterfly">Butterfly</button>
+                        <button type="button" class="stage-btn" data-stage-form="dragon">Dragon</button>
+                        <button type="button" class="stage-btn" data-stage-form="lily">Lily</button>
+                        <button type="button" class="stage-btn" id="stage-cube-btn">Cube Open</button>
+                    </div>
+                    <span class="stage-hint">Drag to rotate 3D cloud · Gestures morph live when tracker is running</span>
+                </div>
             </div>
             <div class="forms-showcase">
                 <div class="form-card" data-form="butterfly">
                     <div class="form-image-wrap">
-                        <div class="form-glow form-glow-cyan"></div>
-                        <img src="assets/images/butterfly.jpg" alt="Blue butterfly point cloud" loading="lazy">
+                       <div class="form-glow form-glow-cyan"></div>
+                       <canvas class="form-particle-canvas" data-image="assets/images/butterfly.jpg" aria-label="Animated blue butterfly particle model" role="img"></canvas>
                     </div>
                     <div class="form-info">
                         <div class="form-badge form-badge-cyan">Initial State</div>
@@ -177,7 +210,7 @@
                 <div class="form-card" data-form="dragon">
                     <div class="form-image-wrap">
                         <div class="form-glow form-glow-red"></div>
-                        <img src="assets/images/dragon.jpg" alt="Red dragon point cloud" loading="lazy">
+                        <canvas class="form-particle-canvas" data-image="assets/images/dragon.jpg" aria-label="Animated red dragon particle model" role="img"></canvas>
                     </div>
                     <div class="form-info">
                         <div class="form-badge form-badge-red">Second Form</div>
@@ -189,7 +222,8 @@
                 <div class="form-card" data-form="lily">
                     <div class="form-image-wrap">
                         <div class="form-glow form-glow-pink"></div>
-                        <img src="assets/images/lily.jpg" alt="Pink lily point cloud" loading="lazy">
+                        <canvas class="form-particle-canvas" data-image="assets/images/lily.jpg" aria-label="Animated dark pink lily particle model" role="img"></canvas>
+                        <div class="cube-overlay" aria-hidden="true"></div>
                     </div>
                     <div class="form-info">
                         <div class="form-badge form-badge-pink">Final Form</div>
@@ -221,7 +255,7 @@
                     <div class="gesture-content">
                         <span class="gesture-label">Left Fist → Open</span>
                         <h4>Butterfly → Dragon</h4>
-                        <p>Close left fist then open palm to trigger the first morph. Particles swirl from cyan to crimson.</p>
+                        <p>Close the left fist, then open the palm to make the dragon the active form in the particle gallery.</p>
                     </div>
                     <div class="gesture-state">
                         <span class="state-from state-cyan">BUTTERFLY</span>
@@ -236,7 +270,7 @@
                     <div class="gesture-content">
                         <span class="gesture-label">Left Fist → Open</span>
                         <h4>Dragon → Lily</h4>
-                        <p>Same gesture, next morph. Dragon particles dissolve and reform into blooming lily petals.</p>
+                        <p>Repeat the gesture while the dragon is active to select the lily form.</p>
                     </div>
                     <div class="gesture-state">
                         <span class="state-from state-red">DRAGON</span>
@@ -251,7 +285,7 @@
                     <div class="gesture-content">
                         <span class="gesture-label">Right Pinch</span>
                         <h4>Lily → Cube Open</h4>
-                        <p>Pinch with right hand on the lily form to trigger the wireframe cube's open animation and glow effect.</p>
+                        <p>Pinch with the right hand while the lily is active to reveal its glowing wireframe cube.</p>
                     </div>
                     <div class="gesture-state">
                         <span class="state-from state-pink">LILY</span>
@@ -266,7 +300,7 @@
                     <div class="gesture-content">
                         <span class="gesture-label">Both Hands Open</span>
                         <h4>Reset to Butterfly</h4>
-                        <p>Open both palms to reset the entire system. Particles snap back to the initial butterfly formation.</p>
+                        <p>Open both palms to reset the active selection to the butterfly.</p>
                     </div>
                     <div class="gesture-state">
                         <span class="state-from state-white">ANY</span>
@@ -285,7 +319,7 @@
                 <span class="section-tag">System Design</span>
                 <h2 class="section-title">Two-Process <span class="gradient-text">Architecture</span></h2>
                 <p class="section-desc">
-                    Python owns gesture truth; TouchDesigner owns visual truth. They communicate via OSC UDP on port 7000.
+                    Python detects gestures and drives the Three.js particle scene through a local event stream.
                 </p>
             </div>
             <div class="arch-diagram">
@@ -312,51 +346,49 @@
                         </div>
                         <div class="arch-arrow-down">↓</div>
                         <div class="arch-module">
-                            <span class="module-name">OSCSender</span>
-                            <span class="module-desc">python-osc UDP</span>
+                            <span class="module-name">VisualBridge</span>
+                            <span class="module-desc">Local SSE + optional OSC</span>
                         </div>
                     </div>
                 </div>
                 <div class="arch-connector">
                     <div class="connector-line"></div>
                     <div class="connector-label">
-                        <span class="connector-protocol">OSC UDP</span>
-                        <span class="connector-port">:7000</span>
+                        <span class="connector-protocol">Server-Sent Events</span>
+                        <span class="connector-port">:8765</span>
                     </div>
                     <div class="connector-channels">
-                        <code>/gesture/state</code>
-                        <code>/gesture/event</code>
-                        <code>/gesture/left</code>
-                        <code>/gesture/right</code>
-                        <code>/gesture/alive</code>
+                        <code>state</code>
+                        <code>local browser connection</code>
+                        <code>OSC UDP :7000 remains for TouchDesigner</code>
                     </div>
                     <div class="connector-line"></div>
                 </div>
                 <div class="arch-box arch-td">
                     <div class="arch-header">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-                        <span>TouchDesigner</span>
+                        <span>Three.js Renderer</span>
                     </div>
                     <div class="arch-subtitle">Visual Truth</div>
                     <div class="arch-modules">
                         <div class="arch-module">
-                            <span class="module-name">OSC In CHOP</span>
-                            <span class="module-desc">Receive gestures</span>
+                            <span class="module-name">WebGL Point Clouds</span>
+                            <span class="module-desc">Three.js renderer</span>
                         </div>
                         <div class="arch-arrow-down">↓</div>
                         <div class="arch-module">
-                            <span class="module-name">Timer CHOPs</span>
-                            <span class="module-desc">Morph / Explode / Cube</span>
+                            <span class="module-name">Gesture State</span>
+                            <span class="module-desc">Local Server-Sent Events</span>
                         </div>
                         <div class="arch-arrow-down">↓</div>
                         <div class="arch-module">
-                            <span class="module-name">Model SOPs</span>
-                            <span class="module-desc">10K-point clouds</span>
+                            <span class="module-name">Reference Sampling</span>
+                            <span class="module-desc">10K points per form</span>
                         </div>
                         <div class="arch-arrow-down">↓</div>
                         <div class="arch-module">
-                            <span class="module-name">GLSL MAT</span>
-                            <span class="module-desc">Morph + Bloom</span>
+                            <span class="module-name">Glow Shaders</span>
+                            <span class="module-desc">Animated additive particles</span>
                         </div>
                     </div>
                 </div>
@@ -464,21 +496,21 @@
                         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.858 15.355-5.858 21.213 0"/></svg>
                     </div>
                     <h4>OSC</h4>
-                    <p>UDP-based Open Sound Control protocol bridging Python and TouchDesigner in real time.</p>
+                    <p>Python sends live states to the local browser; OSC remains available for the legacy TouchDesigner setup.</p>
                     <div class="tech-tags">
-                        <span>Port 7000</span>
-                        <span>python-osc</span>
+                        <span>SSE :8765</span>
+                        <span>OSC :7000</span>
                     </div>
                 </div>
                 <div class="tech-card">
                     <div class="tech-icon tech-icon-td">
                         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
                     </div>
-                    <h4>TouchDesigner</h4>
-                    <p>Real-time 3D rendering engine — SOPs for geometry, CHOPs for timing, TOPs for compositing.</p>
+                    <h4>Three.js</h4>
+                    <p>WebGL renderer for the reference-sampled, animated particle forms in the browser.</p>
                     <div class="tech-tags">
-                        <span>2023+</span>
-                        <span>Render Pipeline</span>
+                        <span>WebGL</span>
+                        <span>Point Clouds</span>
                     </div>
                 </div>
                 <div class="tech-card">
@@ -486,7 +518,7 @@
                         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
                     </div>
                     <h4>GLSL</h4>
-                    <p>Custom vertex + fragment shaders with noise, swirl, and bloom for cinematic particle effects.</p>
+                    <p>Custom vertex and fragment shaders add particle depth, subtle motion, and luminous additive glow.</p>
                     <div class="tech-tags">
                         <span>Vertex</span>
                         <span>Fragment</span>
@@ -503,33 +535,31 @@
                 <span class="section-tag">Quick Start</span>
                 <h2 class="section-title">Get <span class="gradient-text">Running</span></h2>
                 <p class="section-desc">
-                    Two processes, one experience. Start the Python gesture sender, then open the TouchDesigner network.
+                    Start the local showcase and Python gesture tracker. The gesture states connect to the browser automatically.
                 </p>
             </div>
             <div class="setup-steps">
                 <div class="setup-step">
                     <div class="step-number">01</div>
                     <div class="step-content">
-                        <h4>Clone & Install</h4>
+                        <h4>Start the Website</h4>
                         <div class="code-block">
                             <div class="code-header">
-                                <span class="code-lang">bash</span>
+                                <span class="code-lang">PowerShell</span>
                                 <button class="code-copy" onclick="copyCode(this)" aria-label="Copy code">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
                                 </button>
                             </div>
-                            <pre><code>git clone https://github.com/atharvawagh-03/Morphora.git
-cd Morphora/python
-python -m venv venv
-venv\Scripts\activate
-pip install -r requirements.txt</code></pre>
+                            <pre><code>cd Morphora
+python tools/serve_website.py</code></pre>
                         </div>
+                        <p class="step-note">Requires Node.js/npm. The preview installs and builds Three.js dependencies, then opens the site.</p>
                     </div>
                 </div>
                 <div class="setup-step">
                     <div class="step-number">02</div>
                     <div class="step-content">
-                        <h4>Run Python Gesture Sender</h4>
+                        <h4>Install Python Dependencies</h4>
                         <div class="code-block">
                             <div class="code-header">
                                 <span class="code-lang">bash</span>
@@ -537,7 +567,8 @@ pip install -r requirements.txt</code></pre>
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
                                 </button>
                             </div>
-                            <pre><code>python main.py</code></pre>
+                            <pre><code>cd python
+pip install -r requirements.txt</code></pre>
                         </div>
                         <p class="step-note">The hand landmarker model auto-downloads on first run (~10MB).</p>
                     </div>
@@ -545,23 +576,23 @@ pip install -r requirements.txt</code></pre>
                 <div class="setup-step">
                     <div class="step-number">03</div>
                     <div class="step-content">
-                        <h4>Open TouchDesigner</h4>
+                        <h4>Start Gesture Control</h4>
                         <div class="code-block">
                             <div class="code-header">
-                                <span class="code-lang">TouchDesigner Textport</span>
+                                <span class="code-lang">PowerShell</span>
                                 <button class="code-copy" onclick="copyCode(this)" aria-label="Copy code">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
                                 </button>
                             </div>
-                            <pre><code>exec(open(r'D:/Morphora/touchdesigner/scripts/build_network.py').read())</code></pre>
+                            <pre><code>python main.py</code></pre>
                         </div>
-                        <p class="step-note">Auto-builds the entire TD network — OSC, timers, model SOPs, GLSL, and render pipeline.</p>
+                        <p class="step-note">Run this from the python folder. Gesture changes highlight the matching model in the open browser.</p>
                     </div>
                 </div>
                 <div class="setup-step">
                     <div class="step-number">04</div>
                     <div class="step-content">
-                        <h4>Test Without TouchDesigner</h4>
+                        <h4>Preview Models Without a Webcam</h4>
                         <div class="code-block">
                             <div class="code-header">
                                 <span class="code-lang">bash</span>
@@ -569,13 +600,8 @@ pip install -r requirements.txt</code></pre>
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
                                 </button>
                             </div>
-                            <pre><code># OSC monitor (Terminal 2)
-python test_osc_monitor.py
-
-# Simulate gestures (no webcam)
-python simulate_gestures.py
-
-# Unit tests
+                            <pre><code># Click any particle model in the website
+# State machine checks (from python/)
 python test_state_machine.py</code></pre>
                         </div>
                     </div>
@@ -601,11 +627,12 @@ python test_state_machine.py</code></pre>
 │   ├── gesture_detector.py    <span class="tree-comment"># Geometric classifier</span>
 │   ├── state_machine.py       <span class="tree-comment"># 6-state FSM</span>
 │   ├── osc_sender.py          <span class="tree-comment"># python-osc client</span>
+│   ├── visual_bridge.py       <span class="tree-comment"># Local SSE to browser</span>
 │   ├── simulate_gestures.py   <span class="tree-comment"># OSC demo (no webcam)</span>
 │   ├── test_state_machine.py  <span class="tree-comment"># Unit checks</span>
 │   └── test_osc_monitor.py    <span class="tree-comment"># Live OSC listener</span>
 │
-├── touchdesigner/             <span class="tree-comment"># TD project & assets</span>
+├── touchdesigner/             <span class="tree-comment"># Legacy TD project & assets</span>
 │   ├── main.toe               <span class="tree-comment"># Main TD project file</span>
 │   ├── SETUP.md               <span class="tree-comment"># Build guide</span>
 │   ├── models/                <span class="tree-comment"># 10K-point OBJ clouds</span>
@@ -645,17 +672,18 @@ python test_state_machine.py</code></pre>
                     <div class="footer-col">
                         <h5>Stack</h5>
                         <a href="https://mediapipe.dev" target="_blank" rel="noopener">MediaPipe</a>
-                        <a href="https://derivative.ca" target="_blank" rel="noopener">TouchDesigner</a>
+                        <a href="https://threejs.org" target="_blank" rel="noopener">Three.js</a>
                         <a href="https://opencv.org" target="_blank" rel="noopener">OpenCV</a>
                     </div>
                 </div>
             </div>
             <div class="footer-bottom">
-                <p>Built with Python · MediaPipe · OpenCV · OSC · TouchDesigner · GLSL</p>
+                <p>Built with Python · MediaPipe · OpenCV · Three.js · WebGL</p>
             </div>
         </div>
     </footer>
 
     <script src="script.js"></script>
+    <script type="module" src="assets/js/morphora-visuals.bundle.js"></script>
 </body>
 </html>
