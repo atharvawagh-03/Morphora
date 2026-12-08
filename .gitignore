@@ -26,4 +26,5 @@ Thumbs.db
 # Website build dependencies and generated bundle
 website/node_modules/
 website/assets/js/morphora-visuals.bundle.js
+website/assets/js/morphora-visuals.bundle.js.map
 website/assets/mediapipe/
