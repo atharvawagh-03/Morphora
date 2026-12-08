@@ -85,9 +85,16 @@ def main() -> int:
             if dt > 0:
                 fps = 0.9 * fps + 0.1 * (1.0 / dt)
 
-            if SHOW_DEBUG_WINDOW:
+            if SHOW_DEBUG_WINDOW or visual_bridge.has_video_clients():
                 tracker.draw(frame, hands)
                 _draw_overlay(frame, state_machine.state_label(), left, right, fps)
+
+            if visual_bridge.has_video_clients():
+                ok_jpg, encoded = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
+                if ok_jpg:
+                    visual_bridge.publish_frame(encoded.tobytes())
+
+            if SHOW_DEBUG_WINDOW:
                 cv2.imshow(DEBUG_WINDOW_NAME, frame)
                 key = cv2.waitKey(1) & 0xFF
                 if key == ord("q"):

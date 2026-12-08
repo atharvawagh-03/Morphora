@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createBrowserCameraTracker } from './gestureEngine.js';
 
 const PARTICLE_COUNT = 10000;
 const SAMPLE_SIDE = 480;
@@ -614,6 +615,48 @@ function createStageScene(canvas, clouds) {
     };
 }
 
+const GUIDE_PROMPTS = new Map([
+    [0, '<strong>Next Gesture:</strong> Make a <strong>LEFT FIST → OPEN</strong> your palm to morph into the <strong>Red Dragon</strong>.'],
+    [1, '<strong>Morphing:</strong> Transforming Butterfly → <strong>Red Dragon</strong>… hold steady.'],
+    [2, '<strong>Next Gesture:</strong> Make a <strong>LEFT FIST → OPEN</strong> your palm again to morph into the <strong>Dark Pink Lily</strong>.'],
+    [3, '<strong>Morphing:</strong> Transforming Dragon → <strong>Dark Pink Lily</strong>… hold steady.'],
+    [4, '<strong>Next Gesture:</strong> <strong>PINCH</strong> Thumb + Index on your <strong>RIGHT hand</strong> to open the 3D Cube (or open <strong>BOTH palms</strong> to reset).'],
+    [5, '<strong>Cube Open:</strong> <strong>RIGHT PINCH</strong> to close cube · Open <strong>BOTH palms</strong> to reset to <strong>Blue Butterfly</strong>.'],
+]);
+
+function updateGuide(stateNum) {
+    const promptEl = document.getElementById('gesture-next-prompt');
+    if (promptEl) {
+        promptEl.innerHTML = GUIDE_PROMPTS.get(stateNum) || GUIDE_PROMPTS.get(0);
+    }
+
+    const stepOrder = ['butterfly', 'dragon', 'lily', 'cube'];
+    let activeStep = 'butterfly';
+    if (stateNum === 1 || stateNum === 2) activeStep = 'dragon';
+    else if (stateNum === 3 || stateNum === 4) activeStep = 'lily';
+    else if (stateNum === 5) activeStep = 'cube';
+
+    const activeIdx = stepOrder.indexOf(activeStep);
+    document.querySelectorAll('[data-guide-step]').forEach((el) => {
+        const idx = stepOrder.indexOf(el.dataset.guideStep);
+        el.classList.toggle('is-current', idx === activeIdx);
+        el.classList.toggle('is-done', idx >= 0 && idx < activeIdx);
+    });
+}
+
+function updateHandsHUD(left, right) {
+    const leftPill = document.getElementById('hand-left-pill');
+    const rightPill = document.getElementById('hand-right-pill');
+    if (leftPill) {
+        leftPill.textContent = `L: ${left}`;
+        leftPill.classList.toggle('is-active', left !== 'none');
+    }
+    if (rightPill) {
+        rightPill.textContent = `R: ${right}`;
+        rightPill.classList.toggle('is-active', right !== 'none');
+    }
+}
+
 function updateUI(form, stateLabel, cubeOpen) {
     document.querySelectorAll('.form-card').forEach((card) => {
         const active = card.dataset.form === form;
@@ -637,55 +680,163 @@ function updateUI(form, stateLabel, cubeOpen) {
     }
 }
 
-function initGestureConnection(stage, statusEl) {
-    if (location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-        return;
-    }
-
+function initGestureStudio(stage, statusEl) {
     const connBadge = document.getElementById('stage-conn-badge');
     const connText = document.getElementById('stage-conn-text');
-    const leftPill = document.getElementById('hand-left-pill');
-    const rightPill = document.getElementById('hand-right-pill');
+    const camBtn = document.getElementById('stage-camera-btn');
+    const camStatus = document.getElementById('camera-status-text');
+    const placeholder = document.getElementById('camera-placeholder');
+    const videoEl = document.getElementById('gesture-video');
+    const overlayCanvas = document.getElementById('gesture-overlay-canvas');
+    const pythonImg = document.getElementById('python-video-stream');
 
-    const events = new EventSource('http://127.0.0.1:8765/events');
-    events.onopen = () => {
-        if (connBadge) connBadge.classList.add('is-connected');
-        if (connText) connText.textContent = 'Gesture Tracker Live';
+    let pythonConnected = false;
+    let cameraMode = 'idle'; // idle | browser | python
+
+    const applyState = (stateNum, source = 'gesture') => {
+        const info = STATE_INFO.get(Number(stateNum));
+        if (!info) return;
+        stage.morphTo(info.form, info.morphing ? MORPH_DURATION_MS : 900);
+        stage.setCubeOpen(info.cubeOpen);
+        updateUI(info.form, info.label, info.cubeOpen);
+        updateGuide(Number(stateNum));
         if (statusEl) {
-            statusEl.textContent = 'Gesture tracker connected · Use hand gestures or click any model';
+            statusEl.textContent = source === 'browser'
+                ? `Browser gesture state: ${info.label}`
+                : `Live gesture state: ${info.label}`;
         }
     };
 
-    events.onmessage = (message) => {
-        const event = JSON.parse(message.data);
-        if (event.type === 'state') {
-            const info = STATE_INFO.get(Number(event.value));
-            if (info) {
-                stage.morphTo(info.form, info.morphing ? MORPH_DURATION_MS : 900);
-                stage.setCubeOpen(info.cubeOpen);
-                updateUI(info.form, info.label, info.cubeOpen);
+    const browserTracker = createBrowserCameraTracker({
+        videoEl,
+        overlayCanvas,
+        onState: (stateNum) => applyState(stateNum, 'browser'),
+        onHands: (left, right) => updateHandsHUD(left, right),
+        onStatus: (msg) => {
+            if (camStatus) camStatus.textContent = msg;
+        },
+    });
+
+    function setConnectionBadge(connected, label) {
+        if (connBadge) connBadge.classList.toggle('is-connected', connected);
+        if (connText) connText.textContent = label;
+    }
+
+    function stopCamera() {
+        browserTracker.stop();
+        if (pythonImg) {
+            pythonImg.src = '';
+            pythonImg.hidden = true;
+        }
+        if (videoEl) videoEl.hidden = false;
+        if (overlayCanvas) overlayCanvas.hidden = false;
+        if (placeholder) placeholder.hidden = false;
+        cameraMode = 'idle';
+        if (camBtn) camBtn.textContent = 'Start Camera';
+        if (camStatus) camStatus.textContent = 'Camera stopped';
+        setConnectionBadge(pythonConnected, pythonConnected ? 'Python Tracker Live' : 'Preview Mode');
+    }
+
+    async function startCamera() {
+        if (cameraMode !== 'idle') return;
+        if (camStatus) camStatus.textContent = 'Requesting device camera…';
+
+        const result = await browserTracker.start();
+        if (result.ok) {
+            cameraMode = 'browser';
+            if (pythonImg) pythonImg.hidden = true;
+            if (videoEl) videoEl.hidden = false;
+            if (overlayCanvas) overlayCanvas.hidden = false;
+            if (placeholder) placeholder.hidden = true;
+            if (camBtn) camBtn.textContent = 'Stop Camera';
+            setConnectionBadge(true, 'Device Camera Live');
+            return;
+        }
+
+        // On Windows, Python OpenCV may hold exclusive access to the webcam:
+        // mirror Python's live annotated feed over /video when connected.
+        if (pythonConnected && pythonImg) {
+            cameraMode = 'python';
+            if (videoEl) videoEl.hidden = true;
+            if (overlayCanvas) overlayCanvas.hidden = true;
+            if (placeholder) placeholder.hidden = true;
+            pythonImg.src = `http://127.0.0.1:8765/video?t=${Date.now()}`;
+            pythonImg.hidden = false;
+            if (camBtn) camBtn.textContent = 'Stop Camera';
+            if (camStatus) camStatus.textContent = 'Python tracker camera active (:8765)';
+            setConnectionBadge(true, 'Python Camera Live');
+            return;
+        }
+
+        if (camStatus) {
+            camStatus.textContent = result.reason === 'NotAllowedError'
+                ? 'Camera permission denied — allow camera access in browser'
+                : 'Camera unavailable or in use by another app';
+        }
+    }
+
+    if (camBtn) {
+        camBtn.addEventListener('click', () => {
+            if (cameraMode === 'idle') {
+                startCamera();
+            } else {
+                stopCamera();
+            }
+        });
+    }
+
+    const heroLaunchBtn = document.getElementById('launch-live-gesture-btn');
+    if (heroLaunchBtn) {
+        heroLaunchBtn.addEventListener('click', () => {
+            startCamera();
+        });
+    }
+
+    if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+        const events = new EventSource('http://127.0.0.1:8765/events');
+        events.onopen = () => {
+            pythonConnected = true;
+            if (cameraMode === 'idle') {
+                setConnectionBadge(true, 'Python Tracker Live');
                 if (statusEl) {
-                    statusEl.textContent = `Live gesture state: ${info.label}`;
+                    statusEl.textContent = 'Gesture tracker connected · Use hand gestures or click Start Camera';
                 }
             }
-        } else if (event.type === 'hands') {
-            if (leftPill) {
-                leftPill.textContent = `L: ${event.left}`;
-                leftPill.classList.toggle('is-active', event.left !== 'none');
-            }
-            if (rightPill) {
-                rightPill.textContent = `R: ${event.right}`;
-                rightPill.classList.toggle('is-active', event.right !== 'none');
-            }
-        }
-    };
+        };
 
-    events.onerror = () => {
-        if (connBadge) connBadge.classList.remove('is-connected');
-        if (connText) connText.textContent = 'Preview Mode';
-        if (statusEl) {
-            statusEl.textContent = 'Gesture tracker offline · Click any model or button below to preview';
-        }
+        events.onmessage = (message) => {
+            const event = JSON.parse(message.data);
+            if (event.type === 'state') {
+                const stateNum = Number(event.value);
+                if (cameraMode !== 'browser') {
+                    applyState(stateNum, 'python');
+                }
+                browserTracker.syncExternalState(stateNum);
+            } else if (event.type === 'hands' && cameraMode !== 'browser') {
+                updateHandsHUD(event.left, event.right);
+            }
+        };
+
+        events.onerror = () => {
+            pythonConnected = false;
+            if (cameraMode === 'python') {
+                stopCamera();
+            } else if (cameraMode === 'idle') {
+                setConnectionBadge(false, 'Preview Mode');
+                if (statusEl) {
+                    statusEl.textContent = 'Click "Live 3D Gesture Stage" or "Start Camera" to use device hand gestures';
+                }
+            }
+        };
+    }
+
+    return {
+        syncManualForm: (form, cubeOpen) => {
+            const stateMap = { butterfly: 0, dragon: 2, lily: cubeOpen ? 5 : 4 };
+            const stateNum = stateMap[form] ?? 0;
+            browserTracker.syncExternalState(stateNum);
+            updateGuide(stateNum);
+        },
     };
 }
 
@@ -710,11 +861,13 @@ async function init() {
     const stage = createStageScene(stageCanvas, clouds);
     const statusEl = document.getElementById('forms-status');
 
+    let studio = null;
     const selectForm = (form, cubeOpen = false) => {
         stage.morphTo(form, 1100);
         stage.setCubeOpen(cubeOpen);
         const label = cubeOpen ? 'CUBE OPEN' : form.toUpperCase();
         updateUI(form, label, cubeOpen);
+        studio?.syncManualForm(form, cubeOpen);
         if (statusEl) {
             statusEl.textContent = `Previewing ${label}`;
         }
@@ -770,7 +923,8 @@ async function init() {
     }
 
     updateUI('butterfly', 'BUTTERFLY', false);
-    initGestureConnection(stage, statusEl);
+    updateGuide(0);
+    studio = initGestureStudio(stage, statusEl);
 }
 
 init().catch((error) => {
