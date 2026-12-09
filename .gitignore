@@ -27,3 +27,5 @@ Thumbs.db
 website/node_modules/
 website/assets/js/morphora-visuals.bundle.js
 website/assets/mediapipe/
+.vercel
+.env*

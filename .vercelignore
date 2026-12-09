@@ -1,0 +1,9 @@
+.git/
+.venv/
+python/venv/
+python/__pycache__/
+python/models/
+touchdesigner/
+website/node_modules/
+website/assets/mediapipe/
+website/assets/js/morphora-visuals.bundle.js
